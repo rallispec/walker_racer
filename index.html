@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Camshaft Derby</title>
+<style>
+@font-face{font-family:x;src:local("x")}
+:root{--ink:#f3ead6;--dim:#f3ead699;--hot:#ff8a2a;--panel:#1c1a17c9;--line:#f3ead626}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#cdb892;color:var(--ink);font:500 13px/1.3 "Barlow Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;font-variant-numeric:tabular-nums}
+#dash{left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:20px;align-items:stretch;background:var(--panel);padding:12px 18px;border-radius:6px}
+#mph{font-size:62px;line-height:.86;font-weight:700;min-width:1.7ch;text-align:right}
+.lab{color:var(--dim);font-size:13px}
+#gate{display:flex;flex-direction:column;gap:3px;justify-content:center}
+#gate div{display:flex;gap:8px;align-items:center;font-size:15px;line-height:1;color:var(--dim)}#gate div.on{color:#14110d;background:var(--hot);border-radius:3px}#gate div{padding:2px 7px}
+.bars{display:grid;grid-template-columns:auto 130px auto;gap:5px 9px;align-items:center}.bar{height:8px;background:#ffffff1c;border-radius:2px;overflow:hidden;position:relative}.bar i{position:absolute;inset:0;transform-origin:0 50%;background:var(--ink)}
+#feet{width:230px;height:84px;display:block}
+#pos{left:20px;top:18px;background:var(--panel);padding:10px 16px 11px;border-radius:6px;min-width:120px;font-size:19px;line-height:1.35}#pos b{font-size:46px;line-height:1;font-weight:700}
+#map{right:20px;top:18px;width:190px;height:180px}
+#msg{left:0;right:0;top:24%;text-align:center;font-size:64px;font-weight:700;text-shadow:0 2px 14px #0008}#msg small{display:block;font-size:22px;font-weight:500}
+#sec{left:0;right:0;top:20px;text-align:center;font-size:24px;font-weight:600;text-shadow:0 1px 8px #0009;transition:opacity .3s}
+#help{position:fixed;inset:0;display:grid;place-items:center start;padding:0 3vw;background:linear-gradient(90deg,#14110db0,#14110d00 70%)}@media(max-width:1100px){#help{place-items:center}}
+.nogyro .gy{display:none}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}.cards button{margin:0;text-align:left;background:#ffffff14;color:var(--ink);font-weight:500;font-size:15px;line-height:1.3;padding:10px 12px}.cards b{display:block;font-size:22px}button[aria-pressed=true]{background:var(--hot);color:#14110d}.row{display:flex;align-items:center;gap:8px;margin:0 0 14px}.row button{font-size:16px;padding:5px 12px;margin:0}
+#help>div{background:#1c1a17f2;padding:26px 32px;border-radius:8px;max-width:680px;max-height:96vh;overflow:auto;font-size:16px;line-height:1.38}#help h1{margin:0 0 6px;font-size:44px;line-height:1}#help p{margin:0 0 14px;max-width:62ch}
+#help table{border-collapse:collapse;margin:0 0 16px;width:100%}#help td,#help th{padding:4px 14px 4px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}#help th{color:var(--dim);font-weight:500}
+button{font:inherit;font-size:19px;font-weight:700;background:var(--hot);color:#14110d;border:0;border-radius:4px;padding:9px 20px;cursor:pointer;margin-right:10px}button.alt{background:#ffffff1f;color:var(--ink)}button.alt[aria-pressed=true]{background:var(--hot);color:#14110d}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media(max-width:820px){#feet,.bars{display:none}#map{width:120px;height:114px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="hud" id="pos"></div><canvas class="hud" id="map" width="380" height="360"></canvas><div class="hud" id="sec"></div><div class="hud" id="msg"></div>
+<div class="hud" id="dash"><div id="gate"></div><div><div id="mph">0</div><div class="lab" style="text-align:right">mph <span id="box">auto</span></div></div>
+<div class="bars"><span class="lab">Engine</span><div class="bar"><i id="bR"></i></div><span id="tR"></span><span class="lab">Cadence</span><div class="bar"><i id="bC"></i></div><span id="tC"></span><span class="lab">Throw</span><div class="bar"><i id="bS"></i></div><span id="tS"></span><span class="lab gy">Gyro left</span><div class="bar gy"><i id="bG"></i></div><span id="tG" class="gy"></span></div>
+<div><canvas id="feet" width="460" height="168"></canvas></div></div>
+<div id="help"><div><h1>Camshaft Derby</h1><p>No wheels, no tracks. One engine turns one camshaft, and the camshaft swings the legs. You get a throttle, a brake, a steering wheel and a gait selector.</p>
+<div class="cards"><button data-m="hound"><b>Hound</b>Four legs. Canters and gallops. Balances on gyros and can be thrown around.</button><button data-m="roach"><b>Roach</b>Six legs. Runs on alternating tripods. Low and quick, with stiff legs that take hard landings.</button><button data-m="huntsman"><b>Huntsman</b>Eight legs. Longest reach and strongest brakes, but the most legs to tangle.</button></div>
+<div class="row">Rivals drive <button class="alt" data-f="mixed">A mix</button><button class="alt" data-f="same">The same as me</button></div><table><tr><th></th><th>Keyboard</th><th>Xbox pad</th></tr><tr><td>Throttle / brake</td><td>W / S or arrows</td><td>RT / LT</td></tr><tr><td>Steer</td><td>A / D or arrows</td><td>Left stick</td></tr><tr><td>Jump: hold to squat, let go to spring</td><td>Space</td><td>A</td></tr><tr><td>Sidestep</td><td>Z / X</td><td>Right stick</td></tr><tr><td>Gait up / down (takes over from auto)</td><td>E / Q</td><td>RB / LB</td></tr><tr><td>Auto gait on or off</td><td>T</td><td>X</td></tr><tr><td>Camera, put back on course</td><td>C, R</td><td>Y, B</td></tr><tr><td>Slow motion, mute, this panel</td><td>F, M, Esc</td><td>Left stick click (hold), –, Menu</td></tr></table>
+<p>Faster gaits keep fewer feet on the ground, so you trade grip for speed. When stopped, steer without throttle to turn on the spot, or hold the brake to back up.</p><p>Legs can give way. Heavy landings, hitting logs flat out and tangling with a rival's legs all build strain, shown in red on the footfall strip. At full strain the leg folds for a moment. If your legs get knotted with a rival's, reverse, sidestep or jump to work free.</p>
+<button id="race">Race 3 laps</button><button id="free" class="alt">Drive alone</button></div></div>
+<script type="module" src="/src/game/main.js"></script></body></html>

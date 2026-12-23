@@ -1,0 +1,100 @@
+// The Hound as a racing steam engine. The camshafts, gear train, cams, tappets, pistons and gyroscope are placed from the physics state; nothing is keyframed.
+import * as T from 'three'; import { lobes, ENG } from '../sim/walker.js'; import { G, Kit, MAT } from './kit.js';
+const SY = .62, SZ = .36, TOP = .115, LOBE = .05, TAU = Math.PI*2, Zup = new T.Vector3(0, 0, 1), M4 = new T.Matrix4(), tmp = [0,0,0,0];
+const vec = () => new T.Vector3(), lift = p => { lobes(((p%1)+1)%1, .5, tmp); return tmp[2]; };
+export function plateTex(n) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#c89a4c'; g.beginPath(); g.arc(128, 128, 127, 0, 7); g.fill(); g.fillStyle = '#1a1512'; g.beginPath(); g.arc(128, 128, 108, 0, 7); g.fill(); g.fillStyle = '#e8c27c'; g.font = '700 150px Georgia,"Times New Roman",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 128, 138); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
+function dialTex() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#efe4c6'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#241a12'; g.lineWidth = 4; for (let i = 0; i <= 10; i++) { const a = 2.4+i*.45; g.beginPath(); g.moveTo(64+Math.cos(a)*44, 64+Math.sin(a)*44); g.lineTo(64+Math.cos(a)*56, 64+Math.sin(a)*56); g.stroke(); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
+// Dash, wheel, seat and driver, shared by every machine. dx, dz move the lot; n narrows the dash.
+export function crew(me, k, b, dx = 0, dz = 0, n = 1, low = 0) {
+  const { box, cyl, ring, ball, pipe, bar, plate } = G, q = n < 1 ? .88 : 1; k.at(dx, 0, dz);
+    k.add('oak', plate([[-.36*n,-.33+low],[.36*n,-.33+low],[.36*n,.16],[.24*n,.27],[-.24*n,.27],[-.36*n,.16]], .035).rotateZ(Math.PI/2), [-.2, 0, .47]);
+    const dial = new T.MeshStandardMaterial({ map: dialTex(), roughness: .4, emissive: 0xffa850, emissiveIntensity: .35 }); dial.emissiveMap = dial.map; dial.color.set(0x9a8f78); (0); for (const [y, z, r] of [[0, .62, .07*q], [.17*q, .58, .05*q], [-.17*q, .58, .05*q], [.1, .47, .032], [-.1, .47, .032]]) { k.add(dial, new T.CircleGeometry(r, 20).rotateY(-Math.PI/2).rotateX(Math.PI/2), [-.226, y, z], null, null, true); k.add('brass', ring(r, .009, 'x', 22), [-.226, y, z]); }
+    k.add('leather', box(.34, .4, .1), [-.72, 0, .1]); k.add('leather', plate([[-.2,-.28],[.2,-.28],[.2,.18],[.12,.28],[-.12,.28],[-.2,.18]], .1, [], .03).rotateZ(Math.PI/2).rotateY(-.2), [-.93, 0, .42]);
+    me.wheel = new Kit().add('brass', ring(.13, .012, 'x', 26)).add('brass', bar([0, -.13, 0], [0, .13, 0], .008)).add('brass', bar([0, 0, -.13], [0, 0, .13], .008)).add('oak', ball(.024), [0, 0, .13]).build(); me.wheel.position.set(-.38+dx, 0, .5+dz); me.wheel.rotation.order = 'YXZ'; b.add(me.wheel); k.add('steel', bar([-.2, 0, .43], [-.38, 0, .5], .012));
+    // ---- driver
+    k.add('coat', new T.CapsuleGeometry(.155, .24, 5, 14).rotateX(Math.PI/2), [-.76, 0, .42], [0, .12, 0], [.8, 1.1, 1]); k.both('coat', y => pipe([[-.74, y*.17, .58],[-.62, y*.25, .46],[-.42, y*.14, .5]], .052, 12, 8)); k.both('leather', y => ball(.05, 10, 8).translate(-.39, y*.125, .51)); k.both('coat', y => pipe([[-.72, y*.09, .2],[-.46, y*.12, .24],[-.3, y*.13, .06]], .07, 10, 8)); k.add('scarf', ring(.085, .036, 'z', 16), [-.755, 0, .665]);
+    const h = new Kit(); h.add('leather', ball(.118, 18, 14), [0, 0, .02], null, [1.05, .95, 1.08]).add('skin', ball(.1, 14, 10), [.035, 0, -.02]).add('leather', ring(.112, .014, 'y', 20), [0, 0, .02]); for (const y of [.044, -.044]) h.add('brass', cyl(.036, .04, 'x', 14), [.115, y, .025]).add('glass', cyl(.029, .044, 'x', 14), [.117, y, .025]); h.add('leather', box(.02, .225, .03), [.02, 0, .025]); me.head = h.build(); me.head.position.set(-.745+dx, 0, .79+dz); b.add(me.head);
+    me.scarf = [0, 1].map(i => { const m = new T.Mesh(new T.PlaneGeometry(.55, .07, 10, 1).translate(-.275, 0, 0), new T.MeshStandardMaterial({ color: 0x9c2c1a, roughness: .95, side: T.DoubleSide })); m.position.set(-.83+dx, .02-i*.05, .67+dz); m.castShadow = true; b.add(m); return m; });
+  k.at(0, 0, 0);
+}
+// the wheel turns, the driver looks into the corner, the scarf streams and the fire breathes with the throttle
+export function crewMove(me, t) {
+  const w = me.w;
+    me.wheel.rotation.x = w.input.steer*-1.6; me.head.rotation.set(-w.latF*.01, 0, w.input.steer*.45); me.head.position.y = -Math.max(-1, Math.min(1, w.latF*.05))*.05;
+    const wind = Math.min(1, Math.abs(w.speed)/12); me.scarf.forEach((m, i) => { m.rotation.set(1.2, (1-wind)*-1.25, 0); const p = m.geometry.attributes.position; for (let q = 0; q < p.count; q++) { const u = -p.getX(q); p.setZ(q, Math.sin(u*9-t*(7+14*wind)+i)*u*.16*(.3+wind)); } p.needsUpdate = true; });
+    me.furnace.intensity = (1.0+1.5*Math.max(0, w.input.throttle))*(1+.18*Math.sin(t*31)+.12*Math.sin(t*47.3)); me.fire.color.setRGB(2.3, .52, .06).multiplyScalar((.55+.6*Math.max(0, w.input.throttle))*(1+.1*Math.sin(t*23)));
+}
+export class SteamHound {
+  constructor(w, { number = '7', color = null, lit = true } = {}) { const enamel = color === null ? MAT.enamel : MAT.enamel.clone(); if (color !== null) enamel.color.set(color);
+    this.w = w; const s = w.spec, g = this.group = new T.Group(), b = this.body = new T.Group(), k = new Kit(); g.add(b); const { box, cyl, turn, ring, ball, pipe, bar, plate, gear } = G;
+    // ---- frame: two pierced girders, cross-ties, oak running boards
+    const holes = []; for (let x = -1.25; x <= 1.3; x += .28) holes.push([x, -.17, .05]);
+    k.both('iron', y => plate([[-1.62,-.26],[1.5,-.26],[1.68,-.12],[1.68,-.06],[-1.62,-.06]], .035, holes).translate(0, y*.45, 0));
+    k.both('iron', y => box(3.2, .1, .022).translate(-.02, y*.45, -.05)); k.both('iron', y => box(3.06, .1, .022).translate(-.05, y*.45, -.27));
+    k.both('brass', y => box(3.1, .012, .02).translate(0, y*.505, -.05)); for (const x of [-1.5, -.9, -.3, .3, .9, 1.45]) k.add('iron', box(.07, .92, .1), [x, 0, -.17]);
+    for (const y of [1, -1]) { k.rivets('brass', [-1.55, y*.472, -.09], [1.55, y*.472, -.09], 24, .01); k.rivets('iron', [-1.55, y*.472, -.245], [1.4, y*.472, -.245], 24, .009); }
+    for (let i = 0; i < 3; i++) k.both('oak', y => box(1.5, .062, .022).translate(.35, y*(.40+i*.068), -.02));
+    // ---- boiler: oak lagging, brass bands, iron smokebox, chimney
+    const Z = .33; for (let i = 0; i < 26; i++) { const a = i/26*TAU; k.add('oak', box(1.5, .077, .025), [.56, Math.cos(a)*.315, Z+Math.sin(a)*.315], [a+Math.PI/2, 0, 0]); } k.add('black', cyl(.31, 1.52, 'x', 24), [.56, 0, Z]);
+    for (const x of [-.16, .2, .56, .92, 1.27]) { k.add('brass', turn([[-.022, .328],[-.022, .338],[.022, .338],[.022, .328]], 'x', 36), [x, 0, Z]); k.add('brass', box(.05, .05, .05), [x, .33, Z-.07]); }
+    k.add('iron', turn([[1.31, .30],[1.31, .352],[1.68, .352],[1.70, .33],[1.70, .30],[1.76, .24],[1.785, .12],[1.79, .001]], 'x', 36), [0, 0, Z]); k.hoop('iron', 1.34, Z, .352, 26, .012); k.hoop('iron', 1.655, Z, .352, 26, .012); k.hoop('brass', 1.71, Z, .285, 16, .013);
+    k.add('brass', ring(.30, .014, 'x', 36), [1.70, 0, Z]); k.add('steel', bar([1.75, -.24, Z+.02], [1.75, .24, Z+.02], .014)); k.add('brass', cyl(.03, .1, 'x', 10), [1.81, 0, Z]); k.add('steel', bar([1.85, -.1, Z-.06], [1.85, .1, Z+.06], .011));
+    k.add('iron', turn([[.60, .16],[.66, .115],[.74, .10],[1.10, .092],[1.16, .125],[1.215, .16],[1.225, .15],[1.2, .11],[1.1, .07]], 'z', 24), [1.48, 0, 0]); k.add('brass', turn([[1.165, .135],[1.17, .172],[1.215, .172],[1.22, .15]], 'z', 28), [1.48, 0, 0]); k.add('brass', ring(.104, .012, 'z', 24), [1.48, 0, .78]);
+    k.add('brass', turn([[.60, .165],[.64, .13],[.70, .125],[.78, .12],[.84, .09],[.87, .04],[.875, .001]], 'z', 28), [.74, 0, 0]);                       // steam dome
+    k.add('brass', turn([[.60, .07],[.64, .05],[.74, .045],[.75, .06],[.77, .06],[.78, .02]], 'z', 16), [.30, 0, 0]); k.add('copper', bar([.24, 0, .78], [.44, 0, .80], .01)); for (const y of [.04, -.04]) k.add('brass', turn([[.6, .02],[.72, .018],[.73, .03],[.82, .026],[.83, .005]], 'z', 12), [.08, y, 0]);   // valves, whistles
+    this.eye = [-.86, 0, 1.13]; this.stack = [1.48, 0, 1.24]; this.valve = [.30, 0, .82];
+    k.both('copper', y => pipe([[.74, y*.1, .74],[.78, y*.26, .66],[.98, y*.36, .46],[1.02, y*.39, .16],[1.02, y*.42, -.04]], .026)); k.both('copper', y => pipe([[1.42, y*.3, .52],[1.2, y*.375, .47],[.4, y*.375, .47],[-.3, y*.38, .44],[-.72, y*.36, .3],[-1.02, y*.35, .18]], .02, 40)); k.both('brass', y => cyl(.036, .06, 'x', 8).translate(.4, y*.375, .47)); k.both('brass', y => cyl(.036, .06, 'x', 8).translate(1.1, y*.375, .47));
+    // ---- headlamp
+    k.add('brass', turn([[-.14, .05],[-.1, .1],[.04, .135],[.1, .145],[.105, .125],[.02, .11]], 'x', 28), [1.70, 0, .80]); k.add('iron', box(.05, .05, .14), [1.66, 0, .68]); k.add('brass', turn([[.13, .06],[.17, .045],[.2, .02],[.205, .001]], 'z', 14), [1.66, 0, .78]); k.add('lamp', new T.CircleGeometry(.118, 24).rotateY(Math.PI/2), [1.775, 0, .80]);
+    // ---- cockpit: enamel tub, oak dash with gauges, wheel, seat
+    k.both(enamel, y => plate([[-1.02,-.04],[-.14,-.04],[-.14,.5],[-.3,.56],[-.62,.44],[-.92,.5],[-1.02,.42]], .03, [], .008).translate(0, y*.375, 0)); k.both('brass', y => pipe([[-.14, y*.375, .02],[-.14, y*.375, .5],[-.3, y*.375, .565],[-.62, y*.375, .45],[-.92, y*.375, .505],[-1.02, y*.375, .42]], .014, 40, 6, .1));
+    for (const y of [1, -1]) k.rivets('brass', [-.96, y*.392, .02], [-.2, y*.392, .02], 12, .009); k.add('black', box(.9, .74, .03), [-.58, 0, -.04]);
+    crew(this, k, b);
+    // ---- firebox: riveted, glowing, with the gear train across its back
+    k.add('iron', box(.5, .62, .66), [-1.29, 0, .15]); k.add('iron', cyl(.31, .5, 'x', 24), [-1.29, 0, .47]); for (const y of [1, -1]) for (const x of [-1.1, -1.48]) k.rivets('iron', [x, y*.312, -.1], [x, y*.312, .45], 8, .013); k.hoop('brass', -1.545, .30, .285, 18, .014); k.add('brass', ring(.25, .018, 'x', 32), [-1.545, 0, .30]);
+    this.fire = MAT.fire.clone(); k.add(this.fire, cyl(.235, .01, 'x', 28), [-1.542, 0, .30]); for (let i = -4; i <= 4; i++) { const h = Math.sqrt(Math.max(0, .23**2-(i*.05)**2)); k.add('black', box(.022, .013, h*2), [-1.56, i*.05, .30]); }
+    for (const y of [1, -1]) { k.add('copper', pipe([[-1.2, y*.2, .74],[-1.26, y*.24, .95],[-1.5, y*.27, 1.02],[-1.82, y*.29, 1.06]], .042, 20, 10)); k.add('brass', turn([[0, .045],[.02, .066],[.12, .07],[.12, .05]], 'x', 16).rotateY(Math.PI+.12), [-1.80, y*.29, 1.058]); k.add('black', cyl(.056, .02, 'x', 14), [-1.86, y*.29, 1.065]); } this.pipes = [[-1.93, .29, 1.07], [-1.93, -.29, 1.07]];
+    for (const y of [1, -1]) { k.add('iron', box(.05, .06, .3), [-1.6, y*SY, .16]); k.add('brass', cyl(.06, .07, 'x', 18), [-1.6, y*SY, SZ]); k.add('brass', turn([[-.07,.03],[-.05,.045],[.05,.045],[.07,.03]], 'z', 12), [-1.62, y*.42, -.12]); k.add('red', cyl(.038, .07, 'z', 12), [-1.66, y*.42, -.12]); }
+    for (const y of [1, -1]) { const p = new T.Mesh(new T.CircleGeometry(.15, 32), new T.MeshStandardMaterial({ map: plateTex(number), metalness: .55, roughness: .42 })); p.position.set(-.58, y*.4, .2); p.rotation.set(Math.PI/2, y > 0 ? Math.PI : 0, 0); b.add(p); k.add('brass', ring(.15, .01, 'y', 30), [-.58, y*.397, .2]); }
+    // ---- hip brackets, bearings, tappet guides
+    s.hip.forEach(([x, y, z]) => { const d = Math.sign(y), f = Math.sign(x); k.add('iron', bar([x*.96, d*.45, -.1], [x, d*(Math.abs(y)-.12), z], .075, .06, 12)); k.add('iron', bar([x-f*.3, d*.45, -.1], [x, d*(Math.abs(y)-.13), z], .04)); k.add('iron', bar([x*.9, d*.36, .3], [x, d*(Math.abs(y)-.13), z+.02], .035)); k.add('brass', turn([[-.05,.095],[-.03,.11],[.03,.11],[.05,.095]], 'x', 20), [x, d*(Math.abs(y)-.11), z]);
+      const u = x-f*.42; k.add('iron', bar([u, d*.4, -.05], [u, d*.77, .52], .028)); k.add('iron', bar([u, d*.36, .4], [u, d*.77, .52], .024)); k.add('brass', cyl(.045, .09, 'y', 14), [u, d*.8, .52]);
+      const t = x-f*.24; k.add('iron', box(.05, .16, .03), [t, d*.55, .63]); k.add('iron', bar([t, d*.33, .5], [t, d*.5, .63], .02)); k.add('brass', turn([[-.05,.026],[-.04,.036],[.04,.036],[.05,.026]], 'z', 14), [t, d*SY, .63]); });
+    for (const x of [-1.32, -.62, 0, .62, 1.36]) for (const y of [1, -1]) { k.add('iron', plate([[-.09,-.06],[.09,-.06],[.045,.4],[-.045,.4]], .05), [x, y*.5, 0], [y*-.27, 0, 0]); k.add('brass', cyl(.058, .06, 'x', 16), [x, y*SY, SZ]); }
+    b.add(k.build());
+    // ---- the drivetrain, turning: two camshafts, geared together across the back
+    this.shafts = [1, -1].map(y => { const q = new Kit().add('steel', cyl(.03, 3.1, 'x', 12), [-.11, 0, 0]); q.add('steel', gear(.248, 24, .06), [-1.57, 0, 0]).add('brass', turn([[-.05,.05],[-.045,.075],[.045,.075],[.05,.05]], 'x', 18), [-1.57, 0, 0]);
+      const o = q.build(); o.position.set(0, y*SY, SZ); b.add(o); return o; });
+    this.bull = new Kit().add('brass', gear(.372, 36, .055, 'x', 6)).add('steel', turn([[-.06,.03],[-.055,.07],[.05,.07],[.06,.03]], 'x', 20)).add('brass', ring(.29, .012, 'x', 40)).build(); this.bull.position.set(-1.68, 0, SZ); b.add(this.bull); b.add(new Kit().add('steel', bar([-1.5, 0, SZ], [-1.74, 0, SZ], .03)).build());
+    this.cams = s.hip.map(([x, hy]) => { const f = Math.sign(x), o = new Kit().add('brass', G.cam(p => TOP+LOBE*lift(p), .06)).add('steel', G.cam(p => .1+.035*Math.cos(p*TAU), .045), [-f*.075, 0, 0]).add('steel', cyl(.05, .24, 'x', 14)).build(); o.position.set(x-f*.24, Math.sign(hy)*SY, SZ); b.add(o); return o; });      // one per leg: each gait sets them round the shaft afresh
+    // ---- gyroscope in gimbals behind the driver
+    const gy = this.gyro = new T.Group(); gy.position.set(-1.27, 0, .98); this.ringA = new Kit().add('brass', ring(.2, .013, 'x', 36)).build(); this.ringB = new Kit().add('steel', ring(.17, .011, 'y', 32)).build(); this.rotor = new Kit().add('brass', turn([[-.035,.02],[-.035,.105],[-.03,.14],[.03,.14],[.035,.105],[.035,.02]], 'z', 28)).add('steel', cyl(.012, .33, 'z', 8)).build(); this.ringB.add(this.rotor); this.ringA.add(this.ringB); gy.add(this.ringA); b.add(gy); b.add(new Kit().add('iron', bar([-1.27, .2, .7], [-1.27, .215, 1.0], .016)).add('iron', bar([-1.27, -.2, .7], [-1.27, -.215, 1.0], .016)).build());
+    // ---- legs
+    this.legs = s.hip.map(([hx, hy, hz], i) => { const o = { side: Math.sign(hy), f: Math.sign(hx) }, part = q => { const m = q.build(); g.add(m); return m; }, L1 = s.L1, L2 = s.L2;
+      o.hub = part(new Kit().add('iron', cyl(.105, .15, 'y', 22)).add('brass', turn([[-.09,.05],[-.085,.078],[.085,.078],[.09,.05]], 'y', 20)).add('steel', cyl(.026, .22, 'y', 6)));
+      const th = new Kit(), hl = [[0, -.2, .036], [0, -.32, .032], [0, -.43, .029], [0, -.54, .026], [0, -.64, .022]]; for (const y of [.052, -.052]) { th.add('iron', plate([[-.085,.07],[.085,.07],[.105,-.05],[.075,-.4],[.055,-.78],[.04,-L1-.06],[-.04,-L1-.06],[-.055,-.78],[-.085,-.4],[-.105,-.05]], .024, hl), [0, y, 0]); th.rivets('brass', [.072, y*1.27, -.12], [.045, y*1.27, -.74], 9, .009); th.rivets('brass', [-.072, y*1.27, -.12], [-.045, y*1.27, -.74], 9, .009); }
+      th.add(enamel, plate([[.09,0],[.125,-.06],[.105,-.42],[.075,-.6],[.055,-.6],[.075,-.4],[.09,-.1]], .15, [], .01)).add('brass', cyl(.04, .15, 'y', 14), [0, 0, -.4]).add('copper', bar([-.03, 0, -.1], [-.02, 0, -.72], .014)); o.thigh = part(th);
+      o.knee = part(new Kit().add('steel', gear(.082, 18, .05, 'y', 0)).add('brass', turn([[-.09,.03],[-.085,.055],[.085,.055],[.09,.03]], 'y', 18)).add('steel', cyl(.02, .21, 'y', 6)));
+      const sh = new Kit().add('iron', plate([[-.05,.07],[.05,.07],[.06,-.1],[.036,-.4],[-.036,-.4],[-.075,-.1]], .06, [[-.005, -.1, .024], [-.003, -.2, .02]])).add('iron', turn([[-.42, .03],[-.41, .045],[-.2, .045],[-.19, .03]], 'z', 16)).add('brass', turn([[-.445, .03],[-.44, .055],[-.405, .055],[-.4, .03]], 'z', 18)).add('steel', bar([0, 0, -.42], [0, 0, -L2+.03], .024, .024, 12)).add('cream', G.coil(.046, .3, 7, .0095), [0, 0, -.76]).add('brass', turn([[-.79, .02],[-.785, .056],[-.762, .056],[-.758, .03]], 'z', 18)).add(enamel, plate([[.05,.03],[.082,-.02],[.066,-.34],[.044,-.4],[.036,-.4],[.05,-.2]], .1, [], .01)); o.shin = part(sh);
+      const ft = new Kit().add('brass', ball(.05)).add('iron', turn([[-.075, .001],[-.075, .1],[-.05, .115],[-.03, .1],[.02, .05],[.045, .03]], 'z', 20)); for (const a of [-.6, 0, .6, Math.PI]) ft.add('steel', plate([[.06,.0],[.13,.01],[.2,-.05],[.215,-.085],[.15,-.045],[.08,-.055]], .04, [], .004).rotateZ(a)); ft.add('brass', ring(.1, .01, 'z', 24), [0, 0, -.04]); o.foot = part(ft);
+      o.cyl = part(new Kit().add('brass', cyl(.045, .4, 'z', 18), [0, 0, .26]).add('iron', cyl(.054, .03, 'z', 18), [0, 0, .07]).add('iron', cyl(.054, .03, 'z', 18), [0, 0, .455]).add('steel', bar([0, 0, 0], [0, 0, .08], .02)).add('copper', pipe([[.05, 0, .1],[.075, 0, .2],[.05, 0, .4]], .009, 10, 6))); o.rod = part(new Kit().add('steel', cyl(.019, .5, 'z', 10), [0, 0, -.25]).add('brass', ball(.034, 10, 8)));
+      const lf = new Kit().add('steel', cyl(.016, .36, 'z', 10), [0, 0, .2]).add('steel', cyl(.03, .045, 'x', 14)).add('brass', ball(.028, 10, 8), [0, 0, .38]).build(); lf.position.set(hx-o.f*.24, o.side*SY, 0); b.add(lf); o.tappet = lf; const pr = new T.Mesh(new T.CylinderGeometry(.013, .013, 1, 8).rotateX(Math.PI/2).translate(0, 0, .5), MAT.brass); pr.castShadow = true; g.add(pr); o.push = pr; return o; });
+    this.furnace = new T.PointLight(0xff6a1c, 2, 6, 1.6); this.furnace.position.set(-2.3, 0, .12); if (lit) b.add(this.furnace);
+    this.spot = new T.SpotLight(0xffc070, 90, 45, .42, .7, 1.6); this.spot.position.set(1.8, 0, .8); this.spot.target.position.set(12, 0, -1.6); if (lit) b.add(this.spot, this.spot.target); this.beat = 0; this.flag = 0; this.t = 0;
+  }
+  put(m, x, y, z, p) { M4.makeBasis(x, y, z); m.quaternion.setFromRotationMatrix(M4); m.position.copy(p); }
+  update(dt) {
+    const w = this.w, s = w.spec, X = vec(), Y = vec(), Z = vec(), O = vec(), K = vec(), F = vec(), D = vec(), V = vec(), B = vec(), A = vec(); this.t += dt;
+    this.body.position.set(...w.p); this.body.quaternion.set(...w.q); this.body.updateMatrixWorld(); const bl = (o, x, y, z) => o.set(x, y, z).applyQuaternion(this.body.quaternion).add(this.body.position);
+    this.shafts[0].rotation.x = this.shafts[1].rotation.x = -w.phi; this.bull.rotation.x = w.phi*24/36 + Math.PI/36;
+    crewMove(this, this.t);
+    this.ringA.rotation.x = w.gyroH[0]/s.gyro.store*1.1+Math.sin(this.t*.7)*.05; this.ringB.rotation.y = w.gyroH[1]/s.gyro.store*1.1+Math.sin(this.t*.9)*.05; this.rotor.rotation.z += dt*23;
+    w.legs.forEach((L, i) => { const o = this.legs[i]; X.set(...L.X); Y.set(...L.Y); Z.set(...L.Z); O.set(...L.o); K.set(...L.knee); F.set(...L.foot);
+      D.set(...L.d1).negate(); V.crossVectors(Y, D).normalize(); this.put(o.thigh, V, Y, D, O); this.put(o.hub, V, Y, D, O); bl(A, s.hip[i][0]-o.f*.42, o.side*.84, .52); B.copy(O).addScaledVector(D, -.4).addScaledVector(Y, o.side*0);
+      const d = B.clone().sub(A).normalize(); o.cyl.position.copy(A); o.cyl.quaternion.setFromUnitVectors(Zup, d); o.rod.position.copy(B); o.rod.quaternion.copy(o.cyl.quaternion);
+      const p = w.phi/TAU + w.phases[i], z = SZ+TOP+LOBE*lift(p)+.03; o.tappet.position.z = z; this.cams[i].rotation.x = -p*TAU; bl(A, s.hip[i][0]-o.f*.24, o.side*SY, z+.38); B.copy(O).addScaledVector(D, -.1).addScaledVector(V, o.f*-.08).addScaledVector(Y, -o.side*.08); o.push.position.copy(A); B.sub(A); o.push.scale.z = B.length(); o.push.quaternion.setFromUnitVectors(Zup, B.normalize());
+      D.set(...L.d2).negate(); V.crossVectors(Y, D).normalize(); this.put(o.shin, V, Y, D, K); this.put(o.knee, V, Y, D, K);
+      const u = L.contact ? 1 : .35; Z.set(0, 0, 1).multiplyScalar(u).addScaledVector(D, 1-u).normalize(); X.set(w.R[0], w.R[3], w.R[6]); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z); this.put(o.foot, X, Y, Z, F); });
+  }
+  world(p, o = vec()) { return o.set(...p).applyMatrix4(this.body.matrix); }
+}

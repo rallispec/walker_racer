@@ -1,0 +1,5 @@
+// Do the rivals clear the ravines? node tools/gaps.mjs machine [lead seconds]
+import { Loop } from '../src/look/loop.js'; import { Field } from '../src/look/field.js'; import { Walker } from '../src/sim/walker.js'; import { MACHINES } from '../src/sim/spec.js'; import { putOnTrack } from '../src/sim/driver.js';
+const [, , id, lead = '.24'] = process.argv, W = new Loop(), F = new Field(W), c = { t: { lane: 0, skill: .9 }, w: new Walker(W, MACHINES[id]) }; F.solids(W.posts); const out = [];
+for (const j of W.jumps) { let ok = 0, slow = 0, n = 0; for (const y of [-3, -1.5, 0, 1.5, 3]) for (const run of [34, 40]) { F.start([c], false); putOnTrack(c.w, W, j.rs-run, y); c.ai.lane = y; c.ai.lead = +lead; F.where(c); const t0 = F.clock; let low = 99; while (F.clock-t0 < 12 && W.gap(c.s, j.rs) < j.gap+12) { F.run(16); if (Math.abs(W.gap(c.s, j.rs)-j.gap-4) < 5) low = Math.min(low, c.w.speed); } n++; if (F.clock-t0 < 12 && low > 4 && !c.resets) ok++; else slow++; } out.push(`${ok}/${n}`); }
+console.log(id, 'lead', lead, 'cleared', out.join('  '));

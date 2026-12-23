@@ -1,0 +1,27 @@
+// Tune one machine on everything at once: launch, top speed, stopping, and full-lock turns from slow to flat out.
+// node tools/tune.mjs <machine> <seconds> <file.json>   The file is both the starting point and the result.
+import { pool } from './pool.mjs'; import { isMainThread } from 'node:worker_threads'; import fs from 'node:fs';
+import { Walker } from '../src/sim/walker.js'; import { MACHINES } from '../src/sim/spec.js'; import { autoGait } from '../src/sim/driver.js'; import { turn } from './turnin.mjs'; import { corner } from './handling.mjs'; import { stop } from './brake.mjs';
+const h = 1/960, g0 = { height: () => 0, normal: (x, y, o) => { o[0]=0;o[1]=0;o[2]=1; return o; }, mu: () => 1.4 };
+const B = { latG: [.8,1.7], lean: [.1,.3], bite: [.3,.9], airLock: [0,.5], steerLag: [.04,.14], crouch: [0,.2], turnDuty: [0,.8], counter: [0,1.4], yawGyro: [.6,4.5], yawInt: [0,5], cornerSlip: [0,.95], rearCalm: [-.3,1], catch: [.08,.4], vMemFall: [1,8], slipBand: [.8,4], Kx: [120e3,350e3], Dx: [1500,9000], Ky: [60e3,350e3], Dy: [800,9000], Kz: [50e3,140e3], Dz: [2500,9000], DzSwing: [400,2000], strokeMax: [1.5,2.3], brakeBite: [1,6], brakeDuty: [.4,1.2] };
+const GB = { fTop: [4.5,5.3], duty: [.13,.4], lift: [.24,.5], push: [.9,1.6], overlap: [.02,.09], early: [.02,.12] };
+const cl = (x, [a, b]) => Math.min(b, Math.max(a, x));
+export function build(id, x) { const S = MACHINES[id], { gait = {}, ...o } = x; return { ...S, ...o, gaits: S.gaits.map((g, i) => gait[i] ? { ...g, ...gait[i], ...(i === 4 && gait[i].fTop ? { f: [g.f[0], gait[i].fTop] } : {}) } : g) }; }
+export function score(id, x) {
+  const S = build(id, x), low = S.shift.up[2]*2.237; let z = 0; const inf = [];
+  for (const mph of [low*.9, 32, 60, 88]) { const r = turn(id, mph, S, 2), want = Math.min(9.81/(Math.min(mph, r.out+15)/2.237)*2*57.3, 110), got = Math.max(0, r.hd2); z += 1.5*Math.min(got/want, 1.1) + .3*Math.min(r.out/mph, 1) + .3*Math.min(r.lean/9, 1) - 2.2*r.spins/2 - 4*r.rolls/2 - (r.hd2 > 1.7*want ? 1 : 0); inf.push(`${r.hd2.toFixed(0)}°${r.spins ? ' SPIN'+r.spins : ''}${r.rolls ? ' ROLL'+r.rolls : ''}`); }
+  const u = S.shift.up; for (const [g, v] of [[2, u[2]*.55], [3, u[2]*1.05], [3, 14]]) { const r = corner(g, v, 0, S, id, 2); z -= 1.3*r.spins + 2.5*r.rolls; if (r.spins || r.rolls) inf.push(`${S.gaits[g].name} spin${r.spins} roll${r.rolls}`); }
+  const b = stop(30, S, id, 2); z -= .04*Math.max(0, b.yaw-8) + 3*b.bad; inf.push(`30mph stop ${b.D.toFixed(0)}m yaw ${b.yaw.toFixed(0)}`);
+  const w = new Walker(g0, S); let W = 0, n = 0, t60 = 11, up = 1, t = 0; for (let i = 0; i < 11*960; i++) { if (i%16 === 0) autoGait(w, 1/60, 1); w.input.throttle = 1; w.step(h); if (w.speed > 26.8 && t60 === 11) t60 = i*h; if (i > 8*960) { W += w.R[6]**2+w.R[7]**2; n++; } up = Math.min(up, w.R[8]); }
+  const v = w.speed*2.237, x0 = [...w.p], hd = Math.atan2(w.R[3], w.R[0]); let yw = 0; w.input.throttle = 0; w.input.brake = 1; for (; t < 6 && w.speed > .5; t += h) { if (Math.round(t/h)%16 === 0) autoGait(w, 1/60, 0); w.step(h); let d = Math.atan2(w.R[3], w.R[0])-hd; d -= 2*Math.PI*Math.round(d/2/Math.PI); yw = Math.max(yw, Math.abs(d)); up = Math.min(up, w.R[8]); }
+  const D = Math.hypot(w.p[0]-x0[0], w.p[1]-x0[1]), wob = Math.sqrt(W/n)*57.3; yw *= 57.3; z += Math.min(v, 100)/5 - .15*t60 - .15*wob - .03*Math.min(yw, 60) - D/60 - (up < .7 ? 4 : 0);
+  return { x, z: isFinite(z) ? z : -99, info: `turns in 2s ${inf.join(' | ')} || ${v.toFixed(0)}mph 0-60 ${t60.toFixed(1)}s wobble ${wob.toFixed(1)}° stops ${D.toFixed(0)}m yaw ${yw.toFixed(0)}°` };
+}
+export function climb(id, x0, secs, seed) { let q = seed*7919+13; const rnd = () => (q = (q*1664525+1013904223)>>>0)/4294967296; for (let i = 0; i < 9; i++) rnd(); let best = score(id, x0), n = 1; const t0 = Date.now(), base = MACHINES[id];
+  while (Date.now()-t0 < secs*1000) { const x = { ...best.x, gait: { 3: { ...best.x.gait?.[3] }, 4: { ...best.x.gait?.[4] } } }, sg = [.12,.3,.6][n%3], p = [.4,.25,.15][n%3], mv = (o, k, R, b) => { o[k] = +cl((o[k] ?? b ?? (R[0]+R[1])/2) + (rnd()+rnd()-1)*sg*(R[1]-R[0]), R).toPrecision(3); };
+    for (const k in B) if (rnd() < p && !((k === 'Ky' || k === 'Dy') && !base.Ky)) mv(x, k, B[k], base[k]); for (const g of [3, 4]) for (const k in GB) if (rnd() < p*.6 && !(k === 'fTop' && g === 3)) mv(x.gait[g], k, GB[k], base.gaits[g][k] ?? (k === 'fTop' ? base.gaits[4].f[1] : base.gaits[g].overlap)); const e = score(id, x); n++; if (e.z > best.z) best = e; } return { ...best, n }; }
+if (isMainThread && process.argv[1].endsWith('tune.mjs')) { const [,, id, secs = 40, file] = process.argv, all = file && fs.existsSync(file) ? [].concat(JSON.parse(fs.readFileSync(file))) : [{}];
+  const seed = Date.now()%1000, R = (await pool(import.meta.url, 'climb', Array.from({ length: 8 }, (_, i) => [id, all[i%all.length], +secs, i+1+seed]))).sort((a, b) => b.z-a.z);
+  const top = R.slice(0, 4), J = top.flatMap(r => [1, 2, 3, 4].map(k => [id, { ...r.x, latG: (r.x.latG ?? MACHINES[id].latG)*(1-k*.004) }])), Q = await pool(import.meta.url, 'score', J);   // walkers are chaotic: keep what survives small changes
+  top.forEach((r, i) => { r.m = [0,1,2,3].reduce((a, k) => a+Q[i*4+k].z, r.z)/5; r.w = Q.slice(i*4, i*4+4).sort((a, b) => a.z-b.z)[0].info; }); top.sort((a, b) => b.m-a.m);
+  console.log(`${id}: ${R.reduce((a, r) => a+r.n, 0)} tries, best ${top[0].z.toFixed(2)}, repeated ${top[0].m.toFixed(2)}\n  ${top[0].info}\n  worst repeat: ${top[0].w}`); if (file) fs.writeFileSync(file, JSON.stringify(top.slice(0, 3).map(r => r.x))); }

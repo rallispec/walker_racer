@@ -1,0 +1,19 @@
+{
+  "name": "walker-racer",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5190",
+    "build": "vite build",
+    "demo": "node tools/demo.mjs",
+    "test": "node tools/physics.mjs; node tools/turnin.mjs; node tools/launch.mjs; node tools/camera.mjs; node tools/jump.mjs; node tools/clash.mjs; for m in hound roach huntsman; do node tools/handling.mjs $m & node tools/brake.mjs $m & done; wait; node tools/check.mjs all 160"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}
